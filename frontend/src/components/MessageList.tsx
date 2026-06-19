@@ -21,15 +21,15 @@ export function MessageList({ messages }: Props) {
             AI Workbench
           </h2>
           <p className="text-sm text-slate-400 leading-relaxed">
-            Ask anything about sales performance, search consumer sentiment
-            reports, or look up live market intelligence.
+            Query manufacturing operations data, search engineering research
+            documents, or look up live market intelligence.
           </p>
           <div className="mt-6 grid grid-cols-1 gap-2 text-left">
             {[
-              'What are the top 5 products by revenue this year?',
-              'Which region has the most customers?',
-              'Search for consumer opinions on electronics',
-              'What are current e-commerce trends in Europe?',
+              'Which products have the highest defect rate in production?',
+              'Show me the top 5 customers by order value this year',
+              'Search for research on titanium alloy fatigue testing',
+              'Which suppliers have the lowest reliability scores?',
             ].map((prompt) => (
               <p
                 key={prompt}

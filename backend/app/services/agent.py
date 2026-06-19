@@ -9,26 +9,24 @@ from langchain_core.tools import StructuredTool
 from langchain_openai import ChatOpenAI
 from langgraph.prebuilt import create_react_agent
 from pydantic import BaseModel, create_model
-from fastmcp import Client
 
 from app.config import get_settings
-from app.services.mcp_orchestrator import call_tool, _SERVERS, SERVER_LABELS
+from app.services.mcp_orchestrator import call_tool, list_tools_for_server, SERVER_LABELS
+from app.services import mcp_orchestrator
 
 logger = logging.getLogger(__name__)
 
 _SOURCE_DESCRIPTIONS = {
-    "sql": "**Sales Database** — A SQL database with orders, customers, products, and regions. "
-           "Always call get_schema first to see exact column names, then execute_query to run SQL.",
-    "vector": "**Sentiment Reports** — A vector index of consumer sentiment reports and surveys. "
-              "Use search_sentiment to find relevant content, list_documents to browse all.",
-    "websearch": "**Web Search** — Live internet search via Tavily for current market intelligence.",
+    "genie": "**Databricks Genie** — Ask natural-language questions about your data. "
+             "Genie translates your question into SQL and returns the answer with the underlying data.",
+    "vector": "**Vector Search** — Semantic search over indexed documents in Databricks Vector Search. "
+              "Use this to find relevant content by meaning rather than exact keywords.",
+    "websearch": "**Web Search** — Live internet search via Tavily for current news and external information.",
 }
 
-_DISABLED_TOOLS = {
-    "sql": ["sql__list_tables", "sql__describe_table", "sql__get_schema", "sql__execute_query"],
-    "vector": ["vector__search_sentiment", "vector__list_documents", "vector__add_document"],
-    "websearch": ["websearch__web_search"],
-}
+# Populated dynamically from the tools each server exposes; used only to
+# build the restriction prompt when a source is disabled.
+_DISABLED_TOOLS: dict[str, list[str]] = {}
 
 
 def build_system_prompt(enabled_sources: list[str] | None = None) -> str:
@@ -43,19 +41,20 @@ def build_system_prompt(enabled_sources: list[str] | None = None) -> str:
     disabled = [s for s in all_sources if s not in active]
     restriction = ""
     if disabled:
-        disabled_tools = [t for s in disabled for t in _DISABLED_TOOLS.get(s, [])]
-        restriction = (
-            f"\n\nIMPORTANT: Only use tools from the enabled sources above. "
-            f"Do NOT call these disabled tools: {', '.join(disabled_tools)}."
-        )
+        disabled_tool_names = [t for s in disabled for t in _DISABLED_TOOLS.get(s, [])]
+        if disabled_tool_names:
+            restriction = (
+                f"\n\nIMPORTANT: Only use tools from the enabled sources above. "
+                f"Do NOT call these disabled tools: {', '.join(disabled_tool_names)}."
+            )
 
     return (
-        "You are an AI assistant for a sales analytics workbench. "
+        "You are an AI assistant with access to Databricks-powered data tools. "
         "You have access to these data sources via tools:\n\n"
         f"{active_descs}\n\n"
         "Always use the appropriate tools to ground your answers in real data. "
-        f"Cite which source(s) you used. For SQL queries, always call get_schema first to get exact column names before writing any SQL. "
-        f"Separate paragraphs and distinct thoughts with a blank line. "
+        "Cite which source(s) you used. "
+        "Separate paragraphs and distinct thoughts with a blank line. "
         f"Do not use country flag emojis in your responses.{restriction}"
     )
 
@@ -162,18 +161,29 @@ def _make_tool(server_name: str, tool_name: str, description: str, schema: dict)
 
 async def build_tools() -> list[StructuredTool]:
     """Load all MCP tools and wrap them as LangChain StructuredTools."""
+    all_server_names = (
+        list(mcp_orchestrator._REMOTE_SERVERS.keys())
+        + list(mcp_orchestrator._LOCAL_SERVERS.keys())
+    )
     tools: list[StructuredTool] = []
-    for server_name, server in _SERVERS.items():
-        async with Client(server) as client:
-            for mcp_tool in await client.list_tools():
-                lc_tool = _make_tool(
-                    server_name=server_name,
-                    tool_name=mcp_tool.name,
-                    description=f"[{SERVER_LABELS[server_name]}] {mcp_tool.description or ''}",
-                    schema=mcp_tool.inputSchema or {},
-                )
-                tools.append(lc_tool)
-                logger.debug("Registered tool: %s", lc_tool.name)
+    for server_name in all_server_names:
+        server_tool_names: list[str] = []
+        raw_tools = await list_tools_for_server(server_name)
+        for mcp_tool in raw_tools:
+            tool_name = mcp_tool["name"] if isinstance(mcp_tool, dict) else mcp_tool.name
+            description = mcp_tool.get("description", "") if isinstance(mcp_tool, dict) else (mcp_tool.description or "")
+            schema = (mcp_tool.get("inputSchema") or {}) if isinstance(mcp_tool, dict) else (mcp_tool.inputSchema or {})
+            namespaced = f"{server_name}__{tool_name}"
+            lc_tool = _make_tool(
+                server_name=server_name,
+                tool_name=tool_name,
+                description=f"[{SERVER_LABELS[server_name]}] {description}",
+                schema=schema,
+            )
+            tools.append(lc_tool)
+            server_tool_names.append(namespaced)
+            logger.debug("Registered tool: %s", lc_tool.name)
+        _DISABLED_TOOLS[server_name] = server_tool_names
     logger.info("Built %d LangChain tools from MCP servers", len(tools))
     return tools
 

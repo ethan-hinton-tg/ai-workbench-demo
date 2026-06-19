@@ -1,15 +1,12 @@
-import { RefreshCw, Database, Layers, Globe, AlertCircle, CheckCircle, MessageSquare, FileText, PresentationIcon, Trash2, Clock, Plus } from 'lucide-react';
+import { RefreshCw, Layers, Globe, AlertCircle, CheckCircle, MessageSquare, Trash2, Clock, Plus, BrainCircuit } from 'lucide-react';
 import { cn } from '../lib/utils';
 import type { HistorySummary, SourceStatus } from '../types';
-import type { AppTab } from '../App';
 
 interface Props {
   status: SourceStatus | null;
   loading: boolean;
   onRefresh: () => void;
-  activeTab: AppTab;
-  onTabChange: (tab: AppTab) => void;
-  onNew: (tab: AppTab) => void;
+  onNew: () => void;
   history: HistorySummary[];
   historyLoading: boolean;
   onLoadHistory: (item: HistorySummary) => void;
@@ -54,8 +51,8 @@ function SourceCard({
   );
 }
 
-export function Sidebar({ status, loading, onRefresh, activeTab, onTabChange, onNew, history, historyLoading, onLoadHistory, onDeleteHistory }: Props) {
-  const tabHistory = history.filter((h) => h.type === activeTab);
+export function Sidebar({ status, loading, onRefresh, onNew, history, historyLoading, onLoadHistory, onDeleteHistory }: Props) {
+  const chatHistory = history.filter((h) => h.type === 'chat');
 
   function formatDate(iso: string) {
     const d = new Date(iso);
@@ -78,77 +75,16 @@ export function Sidebar({ status, loading, onRefresh, activeTab, onTabChange, on
         <span className="font-semibold text-slate-200">Workbench</span>
       </div>
 
-      {/* Navigation */}
+      {/* New Chat */}
       <div className="shrink-0 border-b border-slate-800 px-3 py-3">
-        <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Mode</p>
-        <div className="space-y-0.5">
-          {/* Chat */}
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => onTabChange('chat')}
-              className={cn(
-                'flex flex-1 items-center gap-2.5 rounded-lg px-3 py-2 text-xs transition',
-                activeTab === 'chat'
-                  ? 'bg-indigo-600/20 text-indigo-300'
-                  : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200',
-              )}
-            >
-              <MessageSquare size={13} />
-              Chat
-            </button>
-            <button
-              onClick={() => onNew('chat')}
-              title="New chat"
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-slate-200 transition"
-            >
-              <Plus size={12} />
-            </button>
-          </div>
-          {/* Research Paper */}
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => onTabChange('research')}
-              className={cn(
-                'flex flex-1 items-center gap-2.5 rounded-lg px-3 py-2 text-xs transition',
-                activeTab === 'research'
-                  ? 'bg-indigo-600/20 text-indigo-300'
-                  : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200',
-              )}
-            >
-              <FileText size={13} />
-              Research Paper
-            </button>
-            <button
-              onClick={() => onNew('research')}
-              title="New research paper"
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-slate-200 transition"
-            >
-              <Plus size={12} />
-            </button>
-          </div>
-          {/* Slides */}
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => onTabChange('slides')}
-              className={cn(
-                'flex flex-1 items-center gap-2.5 rounded-lg px-3 py-2 text-xs transition',
-                activeTab === 'slides'
-                  ? 'bg-indigo-600/20 text-indigo-300'
-                  : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200',
-              )}
-            >
-              <PresentationIcon size={13} />
-              Slide Deck
-            </button>
-            <button
-              onClick={() => onNew('slides')}
-              title="New slide deck"
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-slate-200 transition"
-            >
-              <Plus size={12} />
-            </button>
-          </div>
-        </div>
+        <button
+          onClick={onNew}
+          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200 transition"
+        >
+          <MessageSquare size={13} />
+          <span className="flex-1 text-left">New Chat</span>
+          <Plus size={12} />
+        </button>
       </div>
 
       {/* History */}
@@ -158,11 +94,11 @@ export function Sidebar({ status, loading, onRefresh, activeTab, onTabChange, on
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">History</span>
           {historyLoading && <RefreshCw size={10} className="ml-auto animate-spin text-slate-600" />}
         </div>
-        {tabHistory.length === 0 ? (
-          <p className="px-1 text-xs text-slate-600 italic">No saved {activeTab} sessions yet.</p>
+        {chatHistory.length === 0 ? (
+          <p className="px-1 text-xs text-slate-600 italic">No saved chat sessions yet.</p>
         ) : (
           <div className="space-y-0.5">
-            {tabHistory.map((item) => (
+            {chatHistory.map((item) => (
               <div
                 key={item.id}
                 className="group flex items-center gap-1.5 rounded-lg px-2 py-1.5 hover:bg-slate-800 cursor-pointer"
@@ -201,37 +137,29 @@ export function Sidebar({ status, loading, onRefresh, activeTab, onTabChange, on
         </div>
 
         <div className="space-y-2">
-          {/* SQL */}
+          {/* Genie */}
           <SourceCard
-            icon={Database}
-            label="Sales Database"
-            connected={status?.sql.connected ?? false}
+            icon={BrainCircuit}
+            label="Databricks Genie"
+            connected={status?.genie.connected ?? false}
             iconColor="text-sky-400"
           >
-            {status?.sql.connected ? (
-              <>
-                <p>{status.sql.tables} tables</p>
-                <p>{status.sql.order_count?.toLocaleString()} orders</p>
-                <p>{status.sql.customer_count?.toLocaleString()} customers</p>
-              </>
-            ) : status?.sql.error ? (
-              <p className="text-red-400 line-clamp-2">{status.sql.error}</p>
+            {status?.genie.connected ? (
+              <p>Apex Manufacturing Analytics</p>
+            ) : status?.genie.error ? (
+              <p className="text-red-400 line-clamp-2">{status.genie.error}</p>
             ) : null}
           </SourceCard>
 
-          {/* Vector */}
+          {/* Vector Search */}
           <SourceCard
             icon={Layers}
-            label="Sentiment Reports"
+            label="Vector Search"
             connected={status?.vector.connected ?? false}
             iconColor="text-violet-400"
           >
             {status?.vector.connected ? (
-              <p>
-                {status.vector.document_count === 0
-                  ? 'No documents indexed'
-                  : `${status.vector.document_count} document${status.vector.document_count === 1 ? '' : 's'}`}
-              </p>
+              <p>Manufacturing Research Document Index</p>
             ) : status?.vector.error ? (
               <p className="text-red-400 line-clamp-2">{status.vector.error}</p>
             ) : null}
@@ -251,8 +179,9 @@ export function Sidebar({ status, loading, onRefresh, activeTab, onTabChange, on
         {/* Legend */}
         <div className="mt-6 rounded-lg border border-slate-800 bg-slate-900/30 p-3 text-xs text-slate-500 space-y-1.5">
           <p className="font-semibold text-slate-400">How it works</p>
-          <p>The AI selects tools automatically based on your question.</p>
-          <p>Click any tool call card in the chat to inspect arguments and results.</p>
+          <p><span className="text-sky-400">Genie</span> — 8 tables: orders, shipments, production runs, customers, products, suppliers, warehouses &amp; lines.</p>
+          <p><span className="text-violet-400">Vector Search</span> — 909 chunks across 200 engineering docs: audits, QA reports, R&amp;D summaries, maintenance logs &amp; more.</p>
+          <p><span className="text-emerald-400">Web Search</span> — live results via Tavily.</p>
         </div>
       </div>
 

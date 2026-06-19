@@ -6,12 +6,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.chat import router as chat_router
 from app.api.history import router as history_router
-from app.api.research import router as research_router
-from app.api.slides import router as slides_router
 from app.api.sources import router as sources_router
 from app.config import get_settings
-from app.db.database import init_db
 from app.services.agent import build_graph, build_tools
+from app.services.mcp_orchestrator import init_servers
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -21,9 +19,8 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     logger.info("Starting up...")
 
-    logger.info("Initialising database...")
-    init_db()
-    logger.info("Database initialised.")
+    logger.info("Initialising MCP server connections...")
+    init_servers()
 
     logger.info("Loading MCP tools...")
     tools = await build_tools()
@@ -66,8 +63,6 @@ app.add_middleware(
 
 app.include_router(chat_router, prefix="/api")
 app.include_router(history_router, prefix="/api")
-app.include_router(research_router, prefix="/api")
-app.include_router(slides_router, prefix="/api")
 app.include_router(sources_router, prefix="/api")
 
 

@@ -1,15 +1,13 @@
-"""MCP server — web search via Tavily."""
+"""Web search tool via Tavily — plain function (no MCP server process needed)."""
 
 import logging
 import time
 
-from fastmcp import FastMCP
 from tavily import TavilyClient
 
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
-mcp = FastMCP("websearch-server")
 
 _client: TavilyClient | None = None
 
@@ -21,7 +19,6 @@ def _get_client() -> TavilyClient:
     return _client
 
 
-@mcp.tool()
 def web_search(query: str, max_results: int = 5) -> dict:
     """Search the web for up-to-date information.
 
@@ -34,13 +31,9 @@ def web_search(query: str, max_results: int = 5) -> dict:
 
     logger.info("Web search | query='%s' | max_results=%d", query, max_results)
     t0 = time.perf_counter()
-    response = client.search(
-        query=query,
-        max_results=max_results,
-        include_answer=True,
-    )
-    logger.info("Web search completed | elapsed=%.2fs | results=%d | has_answer=%s",
-                time.perf_counter() - t0, len(response.get("results", [])), bool(response.get("answer")))
+    response = client.search(query=query, max_results=max_results, include_answer=True)
+    logger.info("Web search completed | elapsed=%.2fs | results=%d",
+                time.perf_counter() - t0, len(response.get("results", [])))
 
     return {
         "answer": response.get("answer", ""),
@@ -54,3 +47,24 @@ def web_search(query: str, max_results: int = 5) -> dict:
             for r in response.get("results", [])
         ],
     }
+
+
+# MCP-style tool descriptor — consumed by mcp_orchestrator without needing a server process
+WEB_SEARCH_TOOLS = [
+    {
+        "name": "web_search",
+        "description": "Search the web for up-to-date information.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "The search query."},
+                "max_results": {
+                    "type": "integer",
+                    "description": "Number of results to return (1–10, default 5).",
+                },
+            },
+            "required": ["query"],
+        },
+        "fn": web_search,
+    }
+]

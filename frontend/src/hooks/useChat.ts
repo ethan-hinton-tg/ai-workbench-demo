@@ -13,7 +13,7 @@ export function useChat() {
   }, [messages]);
 
   const sendMessage = useCallback(
-    async (content: string, enabledSources?: string[]) => {
+    async (content: string) => {
       if (!content.trim() || isLoading) return;
 
       const userMsg: Message = {
@@ -56,11 +56,20 @@ export function useChat() {
               arguments: event.arguments,
             };
             setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantId
-                  ? { ...m, toolCalls: [...(m.toolCalls ?? []), tc] }
-                  : m,
-              ),
+              prev.map((m) => {
+                if (m.id !== assistantId) return m;
+                const existing = m.toolCalls ?? [];
+                // Genie uses a start-then-poll pattern — merge into one card
+                if (tc.tag === 'database') {
+                  const idx = existing.findIndex((t) => t.tag === 'database');
+                  if (idx >= 0) {
+                    const updated = [...existing];
+                    updated[idx] = tc;
+                    return { ...m, toolCalls: updated };
+                  }
+                }
+                return { ...m, toolCalls: [...existing, tc] };
+              }),
             );
             break;
           }
@@ -125,7 +134,6 @@ export function useChat() {
           body: JSON.stringify({
             messages: [...history, { role: 'user', content }],
             thread_id: threadIdRef.current ?? undefined,
-            enabled_sources: enabledSources ?? undefined,
           }),
         });
 

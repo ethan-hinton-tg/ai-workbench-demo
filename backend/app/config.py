@@ -8,11 +8,13 @@ class Settings(BaseSettings):
     tavily_api_key: str
 
     chat_model: str = "databricks-meta-llama-3-3-70b-instruct"
-    embedding_model: str = "databricks-gte-large-en"
 
-    database_url: str = "sqlite:///./data/sales.db"
-    chroma_persist_path: str = "./data/chroma"
-    chroma_collection_name: str = "sentiment_reports"
+    # Databricks managed MCP — Genie space ID (from the Genie space URL)
+    genie_space_id: str = ""
+
+    # Databricks managed MCP — Vector Search catalog/schema path
+    # e.g. "dev/wwld"  (the part after /api/2.0/mcp/ai-search/)
+    vector_search_path: str = ""
 
     mongodb_url: str = "mongodb://localhost:27017"
     mongodb_db: str = "ai_workbench"

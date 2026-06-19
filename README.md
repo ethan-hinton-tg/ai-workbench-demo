@@ -1,27 +1,36 @@
-# AI Workbench Demo
+# Databricks AI Workbench — Manufacturing Analytics Demo
 
-A chat-first AI workbench that connects an LLM (Databricks Foundation Models) to three data sources via MCP servers: a SQL sales database, a vector sentiment index, and live web search via Tavily.
+A chat-first AI workbench that connects an LLM (Databricks Foundation Models) to real manufacturing operational data via MCP servers:
+
+- **Databricks Genie** — SQL queries over 8 tables (orders, production runs, shipments, customers, products, suppliers, warehouses, lines)
+- **Databricks Vector Search** — Semantic search over 909 document chunks (supplier audits, QA reports, R&D summaries, maintenance logs, etc.)
+- **Web Search** — Live internet search via Tavily for market intelligence
+
+Built to showcase **Databricks MCP support** for agentic AI.
 
 ## Architecture
 
 ```
-frontend/   React + Vite + Tailwind (port 5173)
-backend/    FastAPI + uvicorn (port 8000)
-  ├── MCP server: SQL  (SQLAlchemy → MongoDB)
-  ├── MCP server: Vector (ChromaDB + Databricks embeddings)
-  └── MCP server: Web search (Tavily Python SDK)
+frontend/       React + Vite + Tailwind (port 5174)
+backend/        FastAPI + uvicorn (port 8000)
+  ├── MCP client: Databricks Genie (SQL via Genie MCP)
+  ├── MCP client: Databricks Vector Search (semantic search via Vector Search MCP)
+  └── Local tool: Web search (Tavily Python SDK)
 ```
 
-The LLM orchestrates tool calls across MCP servers in a streaming agentic loop.
+The LLM orchestrates tool calls across MCP servers in a streaming ReAct loop (LangGraph).
 
 ---
 
 ## Prerequisites
 
-- **Python 3.11+** with [uv](https://docs.astral.sh/uv/getting-started/installation/) — Install with: `pip install uv`
+- **Python 3.11+** with [uv](https://docs.astral.sh/uv/getting-started/installation/)
 - **Node.js 18+** and npm
-- **Docker & Docker Compose** (for MongoDB; optional if using existing MongoDB)
-- **Databricks workspace** with Foundation Model API access
+- **Docker & Docker Compose** (for MongoDB; used for chat history)
+- **Databricks workspace** with:
+  - Foundation Model API access
+  - Genie space with manufacturing data (8 tables, ~2,000 rows)
+  - Vector Search index with research documents (909 chunks)
 - **Tavily API key** — Get one at https://tavily.com
 
 ---
@@ -30,63 +39,46 @@ The LLM orchestrates tool calls across MCP servers in a streaming agentic loop.
 
 ### 1. Clone & navigate
 ```bash
-git clone <repo-url>
-cd demo
+git clone https://github.com/ethan-hinton-tg/databricks-feature-demo
+cd ai-workbench-demo
 ```
 
 ### 2. Set up environment variables
 ```bash
-cp .env.example backend/.env
+cp .env.example .env
 ```
 
-Edit `backend/.env` with your credentials:
+Edit `.env` with your credentials:
 ```
 DATABRICKS_HOST=https://adb-123456.azuredatabricks.net
 DATABRICKS_TOKEN=dapi1234567890abcdef
-TAVILY_API_KEY=tvly-1234567890abcdef
-MONGODB_URI=mongodb://localhost:27017/sales_db
+GENIE_SPACE_ID=01f16b1dbd621014b2109a01e6e94024
+VECTOR_SEARCH_PATH=dev/wwld  # e.g. workspace/catalog/schema
+TAVILY_API_KEY=tvly-abcdef1234567890
+MONGODB_URI=mongodb://localhost:27017/ai_workbench
 ```
 
-### 3. Start MongoDB (optional)
-
-If you don't have MongoDB running, start it with Docker:
+### 3. Start MongoDB
 ```bash
 docker-compose up -d
 ```
 
-**Already have MongoDB?** Just update `MONGODB_URI` in `backend/.env` to point to your instance.
-
-### 4. Set up backend
+### 4. Start backend
 ```bash
 cd backend
 uv sync
+uv run uvicorn app.main:app --port 8000
 ```
 
-### 5. Seed the databases
-```bash
-# Seed SQL database with 5 years of CPG sales data
-uv run python -m app.db.seed
-
-# Seed vector store with ~50 company documents
-uv run python -m app.vector.seed_documents
-```
-
-### 6. Start both services
-In one terminal (backend):
-```bash
-cd backend
-uv run uvicorn app.main:app --reload --port 8000
-```
-
-In another terminal (frontend):
+### 5. Start frontend
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-### 7. Access the app
-Open http://localhost:5173 in your browser
+### 6. Access the app
+Open http://localhost:5174 in your browser
 
 ---
 
@@ -95,9 +87,229 @@ Open http://localhost:5173 in your browser
 ```
 backend/
   ├── app/
-  │   ├── api/                    # FastAPI routes
-  │   │   ├── chat.py            # Chat endpoint (orchestrates MCP calls)
-  │   │   ├── history.py         # Chat history management
+  │   ├── api/
+  │   │   ├── chat.py             # Chat streaming endpoint (SSE)
+  │   │   ├── history.py          # Chat history storage
+  │   │   ├── research.py         # Research paper generation
+  │   │   ├── slides.py           # PowerPoint slide generation
+  │   │   └── sources.py          # Data source status probe
+  │   ├── db/
+  │   │   ├── database.py         # MongoDB connection
+  │   │   ├── models.py           # Chat history schema
+  │   │   └── mongo.py            # MongoDB helper functions
+  │   ├── mcp_servers/
+  │   │   ├── sql_server.py       # Local SQL MCP server (unused; Genie handles SQL)
+  │   │   ├── vector_server.py    # Local vector MCP server (unused; Vector Search handles search)
+  │   │   └── web_search_server.py   # Local web search tools
+  │   ├── services/
+  │   │   ├── agent.py            # LangGraph ReAct agent
+  │   │   ├── mcp_orchestrator.py # MCP tool registry & HTTP client
+  │   │   └── databricks_client.py # LLM API wrapper
+  │   ├── models/
+  │   │   └── schemas.py          # Pydantic models
+  │   ├── vector/
+  │   │   ├── store.py            # Placeholder (not used)
+  │   │   └── seed_documents.py   # Placeholder (not used)
+  │   ├── config.py               # Environment variables
+  │   └── main.py                 # FastAPI app
+  └── pyproject.toml              # Python dependencies
+
+frontend/
+  ├── src/
+  │   ├── components/
+  │   │   ├── Header.tsx          # Page header & logo
+  │   │   ├── MessageList.tsx     # Chat history display
+  │   │   ├── InputArea.tsx       # Message input box
+  │   │   ├── Message.tsx         # Individual message bubble
+  │   │   ├── ToolCallCard.tsx    # Tool execution visualization
+  │   │   ├── Sidebar.tsx         # Chat history & data source status
+  │   │   ├── research/
+  │   │   │   ├── ResearchPage.tsx
+  │   │   │   ├── TopicInput.tsx
+  │   │   │   ├── PlanEditor.tsx
+  │   │   │   └── PaperView.tsx
+  │   │   └── slides/
+  │   │       ├── SlidesPage.tsx
+  │   │       ├── DeckView.tsx
+  │   │       └── SlideEditor.tsx
+  │   ├── hooks/
+  │   │   ├── useChat.ts          # Chat streaming & state
+  │   │   ├── useHistory.ts       # Chat history management
+  │   │   ├── useResearch.ts      # Research paper generation
+  │   │   ├── useSlides.ts        # PowerPoint generation
+  │   │   └── useSources.ts       # Data source polling
+  │   ├── lib/
+  │   │   └── utils.ts            # Tailwind & utility functions
+  │   ├── types/
+  │   │   └── index.ts            # TypeScript interfaces
+  │   ├── App.tsx                 # Main app component
+  │   ├── main.tsx                # React entry point
+  │   └── index.css               # Global styles
+  ├── package.json
+  ├── vite.config.ts
+  └── tailwind.config.js
+
+docker-compose.yml               # MongoDB container
+.env.example                      # Environment template
+README.md                         # This file
+```
+
+---
+
+## Data Sources
+
+### Databricks Genie — Manufacturing Analytics
+A **star-schema** with 8 tables and ~2,000 rows covering the full manufacturing lifecycle:
+
+**Dimension Tables:**
+- `dim_customers` (50 rows) — B2B accounts across aerospace, automotive, industrial, defense
+- `dim_products` (30 rows) — Engineered components with price, weight, material
+- `dim_suppliers` (20 rows) — Raw material suppliers with lead times, reliability scores
+- `dim_production_lines` (8 rows) — Lines A–H across 5 facilities
+- `dim_warehouses` (5 rows) — Distribution centers
+
+**Fact Tables:**
+- `fact_orders` (500 rows) — Customer orders with quantity, status, priority
+- `fact_shipments` (400 rows) — Tracking with carrier, cost, delivery dates
+- `fact_production_runs` (1,000 rows) — Run metrics with planned vs actual, defects
+
+### Databricks Vector Search — Research Documents
+A **vector index** with 909 document chunks across 200 research files:
+
+- **Supplier Audit Reports** (36 docs, 174 chunks) — Risk & compliance assessments
+- **Quality Inspection Reports** (38 docs, 171 chunks) — Defect analysis & trending
+- **Process Engineering Studies** (39 docs, 165 chunks) — Manufacturing optimization
+- **Equipment Maintenance Logs** (32 docs, 154 chunks) — Downtime & repairs
+- **R&D Project Summaries** (32 docs, 144 chunks) — New materials & processes
+- **Material Test Reports** (23 docs, 101 chunks) — Lab results & certifications
+
+Each chunk has metadata: `document_type`, `title`, `author`, `department`, `status`, `keywords`, `related_product_id`, `chunk_index`.
+
+---
+
+## Environment Variables
+
+Required in `.env`:
+
+| Variable | Example | Purpose |
+|----------|---------|---------|
+| `DATABRICKS_HOST` | `https://adb-xyz.azuredatabricks.net` | Databricks workspace URL |
+| `DATABRICKS_TOKEN` | `dapi123...` | API token for Databricks |
+| `GENIE_SPACE_ID` | `01f16b1dbd621014b...` | Genie space with operational data |
+| `VECTOR_SEARCH_PATH` | `dev/wwld` | Vector Search index (workspace/catalog/schema) |
+| `CHAT_MODEL` | `databricks-meta-llama-3-70b-instruct` | LLM to use (default shown) |
+| `TAVILY_API_KEY` | `tvly-...` | Web search API key |
+| `MONGODB_URI` | `mongodb://localhost:27017/ai_workbench` | Chat history database |
+
+---
+
+## Running Locally
+
+### Start all services:
+
+**Terminal 1 — Backend:**
+```bash
+cd backend
+uv sync
+uv run uvicorn app.main:app --port 8000
+```
+
+**Terminal 2 — Frontend:**
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+**Terminal 3 — MongoDB (if using local):**
+```bash
+docker-compose up -d
+```
+
+Then visit http://localhost:5174
+
+### Stopping services:
+```bash
+docker-compose down
+```
+
+---
+
+## Demo Queries
+
+Try these questions in the chat:
+
+**SQL (Genie):**
+- "Which products have the highest defect rate in production?"
+- "Show me the top 5 customers by order value this year"
+- "What's the average delivery time by supplier?"
+
+**Vector Search:**
+- "Search for research on titanium alloy fatigue testing"
+- "Find quality inspection reports for aerospace customers"
+- "What maintenance issues have been reported on line C?"
+
+**Web Search:**
+- "What are current manufacturing trends in Europe?"
+- "Latest supply chain disruptions affecting aerospace"
+
+**Multi-source:**
+- "Compare our production efficiency to industry benchmarks"
+- "Which supplier has the best reliability for this component?"
+
+---
+
+## MCP Integration
+
+This demo showcases Databricks MCP support for **agentic AI**:
+
+- **Genie MCP** — `POST /api/2.0/mcp/genie/{space_id}` (JSON-RPC, streamable HTTP)
+- **Vector Search MCP** — `POST /api/2.0/mcp/ai-search/{workspace/catalog/schema}` (JSON-RPC, streamable HTTP)
+- **Tool Composition** — Agent automatically selects and combines tools based on the user's question
+
+See `backend/app/services/mcp_orchestrator.py` for the HTTP client implementation.
+
+---
+
+## Troubleshooting
+
+**Port already in use?**
+```bash
+# Change port in backend:
+uv run uvicorn app.main:app --port 8001
+
+# Change port in frontend (vite.config.ts):
+# server: { port: 5175 }
+```
+
+**MongoDB connection error?**
+```bash
+# Make sure container is running:
+docker-compose ps
+# Or skip MongoDB and disable history:
+# (Remove useHistory() hook from App.tsx)
+```
+
+**LLM or API errors?**
+- Verify `DATABRICKS_HOST` and `DATABRICKS_TOKEN` in `.env`
+- Check that the Genie space and Vector Search index exist
+- Ensure Foundation Model serving endpoint is enabled
+
+---
+
+## Tech Stack
+
+- **Backend:** FastAPI, LangGraph, Pydantic, httpx, pymongo
+- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS
+- **Data:** Databricks Genie, Databricks Vector Search, MongoDB
+- **LLM:** Databricks Foundation Models API
+- **Utilities:** Tavily (web search), pptxgen (PowerPoint)
+
+---
+
+## License
+
+MIT
   │   │   ├── research.py        # Research/report generation
   │   │   └── slides.py          # Slide deck generation (PowerPoint)
   │   ├── db/

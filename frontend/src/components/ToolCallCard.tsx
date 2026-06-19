@@ -46,6 +46,18 @@ interface Props {
   toolCall: ToolCall;
 }
 
+function getDisplayName(toolCall: ToolCall): string {
+  // Prefer showing the actual query/question being made over the technical tool name
+  const args = toolCall.arguments;
+  const query =
+    (typeof args.query === 'string' && args.query) ||
+    (typeof args.question === 'string' && args.question) ||
+    (typeof args.q === 'string' && args.q) ||
+    null;
+  if (query) return query.length > 80 ? query.slice(0, 77) + '…' : query;
+  return formatToolName(toolCall.name);
+}
+
 export function ToolCallCard({ toolCall }: Props) {
   const [expanded, setExpanded] = useState(false);
   const style = TAG_STYLES[toolCall.tag] ?? TAG_STYLES.unknown;
@@ -70,7 +82,7 @@ export function ToolCallCard({ toolCall }: Props) {
           {toolCall.label}
         </span>
         <span className="flex-1 font-medium text-slate-200">
-          {formatToolName(toolCall.name)}
+          {getDisplayName(toolCall)}
         </span>
         {isPending ? (
           <span className="flex items-center gap-1 text-xs text-slate-400">

@@ -11,7 +11,7 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
     thread_id: str | None = None  # omit to start a new conversation
-    enabled_sources: list[str] | None = None  # e.g. ["sql", "vector"] — None means all
+    enabled_sources: list[str] | None = None  # e.g. ["genie", "vector"] — None means all
 
 
 # ── SSE event types sent to the frontend ─────────────────────────────────────
@@ -54,11 +54,3 @@ class ErrorEvent(BaseModel):
 
 class DoneEvent(BaseModel):
     type: Literal["done"] = "done"
-
-
-# ── Sources status ────────────────────────────────────────────────────────────
-
-class AddDocumentRequest(BaseModel):
-    document_id: str
-    content: str
-    metadata: dict[str, Any] | None = None

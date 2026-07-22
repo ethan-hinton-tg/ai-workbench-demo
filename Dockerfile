@@ -17,30 +17,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         supervisor \
     && rm -rf /var/lib/apt/lists/*
 
+# Pull the uv binary from its official distroless image (no pip bootstrap needed).
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
 WORKDIR /app
+ENV UV_PROJECT_ENVIRONMENT=/app/.venv \
+    PATH="/app/.venv/bin:$PATH"
 
-# Install Python runtime dependencies.
-# Listed explicitly so Docker layer cache is only busted when deps change.
-RUN pip install --no-cache-dir \
-    "fastapi>=0.111.0" \
-    "uvicorn[standard]>=0.30.0" \
-    "openai>=1.40.0" \
-    "fastmcp>=2.0.0" \
-    "sqlalchemy>=2.0.0" \
-    "chromadb>=0.5.0" \
-    "pydantic>=2.0.0" \
-    "pydantic-settings>=2.0.0" \
-    "python-dotenv>=1.0.0" \
-    "faker>=25.0.0" \
-    "tavily-python>=0.3.0" \
-    "aiofiles>=23.0.0" \
-    "langgraph>=1.2.2" \
-    "langchain-openai>=1.2.2" \
-    "langgraph-checkpoint-mongodb>=0.4.0" \
-    "motor>=3.7.1"
+# Install dependencies first (from the lockfile only) so this layer is cached
+# and only rebuilt when pyproject.toml/uv.lock change, not on app code edits.
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN uv sync --frozen --no-install-project --no-dev
 
-# Copy backend application code
+# Copy backend application code, then sync the project itself into the venv.
 COPY backend/app ./app
+RUN uv sync --frozen --no-dev
 
 # Bake in pre-seeded data: SQLite sales DB + ChromaDB vector index.
 # These are read-only at runtime; the app will use them as-is.

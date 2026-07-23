@@ -1,0 +1,127 @@
+{
+  "folders": [
+    {
+      "path": "."
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/.venv": true,
+      "**/data": true
+    }
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "MongoDB: start",
+        "type": "shell",
+        "command": "docker compose up -d mongodb",
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "Backend: build image",
+        "type": "shell",
+        "command": "docker build -f backend/Dockerfile -t ai-workbench-backend .",
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "Backend: run container",
+        "type": "shell",
+        "command": "docker build -f backend/Dockerfile -t ai-workbench-backend .; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker rm -f ai_workbench_backend 2>$null; docker run --name ai_workbench_backend --network ai-workbench-demo_default --env-file backend/.env -e MONGODB_URL=mongodb://mongodb:27017 -p 8000:8000 ai-workbench-backend",
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "dependsOn": [
+          "MongoDB: start"
+        ],
+        "dependsOrder": "sequence",
+        "isBackground": true,
+        "problemMatcher": {
+          "owner": "backend",
+          "pattern": {
+            "regexp": ".*"
+          },
+          "background": {
+            "activeOnStart": true,
+            "beginsPattern": ".*",
+            "endsPattern": ".*Uvicorn running on.*"
+          }
+        }
+      },
+      {
+        "label": "Frontend: dev server",
+        "type": "shell",
+        "command": "npm run dev -- --open=false",
+        "options": {
+          "cwd": "${workspaceFolder}/frontend"
+        },
+        "dependsOn": [
+          "Frontend: install dependencies"
+        ],
+        "dependsOrder": "sequence",
+        "isBackground": true,
+        "problemMatcher": {
+          "owner": "frontend",
+          "pattern": {
+            "regexp": ".*"
+          },
+          "background": {
+            "activeOnStart": true,
+            "beginsPattern": ".*",
+            "endsPattern": ".*Local:.*"
+          }
+        }
+      },
+      {
+        "label": "Frontend: install dependencies",
+        "type": "shell",
+        "command": "npm install",
+        "options": {
+          "cwd": "${workspaceFolder}/frontend"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "Run backend",
+        "dependsOn": [
+          "Backend: run container"
+        ],
+        "dependsOrder": "sequence",
+        "problemMatcher": []
+      },
+      {
+        "label": "Run frontend",
+        "dependsOn": [
+          "Frontend: dev server"
+        ],
+        "dependsOrder": "sequence",
+        "problemMatcher": []
+      },
+      {
+        "label": "Run full stack",
+        "dependsOn": [
+          "Backend: run container",
+          "Frontend: dev server"
+        ],
+        "dependsOrder": "parallel",
+        "problemMatcher": []
+      },
+      {
+        "label": "Stop backend and MongoDB",
+        "type": "shell",
+        "command": "docker rm -f ai_workbench_backend 2>$null; docker compose down",
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": []
+      }
+    ]
+  }
+}

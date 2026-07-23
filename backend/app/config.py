@@ -19,6 +19,16 @@ class Settings(BaseSettings):
 
     model_config = {"env_file": (".env", "../.env"), "env_file_encoding": "utf-8"}
 
+    @property
+    def chat_base_url(self) -> str:
+        """Databricks Foundation Model API endpoints (e.g. databricks-meta-llama-3-3-70b-instruct)
+        live under /serving-endpoints, while system.ai.* models (e.g. Claude via the Databricks
+        Marketplace) are only reachable through the AI Gateway's OpenAI-compatible route.
+        """
+        if self.chat_model.startswith("system.ai."):
+            return f"{self.databricks_host}/ai-gateway/mlflow/v1"
+        return f"{self.databricks_host}/serving-endpoints"
+
 
 @lru_cache
 def get_settings() -> Settings:

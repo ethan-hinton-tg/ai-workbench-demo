@@ -53,7 +53,7 @@ def _make_llm() -> ChatOpenAI:
     settings = get_settings()
     return ChatOpenAI(
         model=settings.chat_model,
-        base_url=f"{settings.databricks_host}/serving-endpoints",
+        base_url=settings.chat_base_url,
         api_key=settings.databricks_token,
         max_tokens=4096,
     )

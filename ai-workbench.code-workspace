@@ -14,56 +14,23 @@
     "version": "2.0.0",
     "tasks": [
       {
-        "label": "MongoDB: start",
+        "label": "Build frontend",
         "type": "shell",
-        "command": "docker compose up -d mongodb",
+        "command": "npm install",
         "options": {
-          "cwd": "${workspaceFolder}"
+          "cwd": "${workspaceFolder}/frontend"
         },
         "problemMatcher": []
       },
       {
-        "label": "Backend: build image",
-        "type": "shell",
-        "command": "docker build -f backend/Dockerfile -t ai-workbench-backend .",
-        "options": {
-          "cwd": "${workspaceFolder}"
-        },
-        "problemMatcher": []
-      },
-      {
-        "label": "Backend: run container",
-        "type": "shell",
-        "command": "docker build -f backend/Dockerfile -t ai-workbench-backend .; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker rm -f ai_workbench_backend 2>$null; docker run --name ai_workbench_backend --network ai-workbench-demo_default --env-file backend/.env -e MONGODB_URL=mongodb://mongodb:27017 -p 8000:8000 ai-workbench-backend",
-        "options": {
-          "cwd": "${workspaceFolder}"
-        },
-        "dependsOn": [
-          "MongoDB: start"
-        ],
-        "dependsOrder": "sequence",
-        "isBackground": true,
-        "problemMatcher": {
-          "owner": "backend",
-          "pattern": {
-            "regexp": ".*"
-          },
-          "background": {
-            "activeOnStart": true,
-            "beginsPattern": ".*",
-            "endsPattern": ".*Uvicorn running on.*"
-          }
-        }
-      },
-      {
-        "label": "Frontend: dev server",
+        "label": "Run frontend",
         "type": "shell",
         "command": "npm run dev -- --open=false",
         "options": {
           "cwd": "${workspaceFolder}/frontend"
         },
         "dependsOn": [
-          "Frontend: install dependencies"
+          "Build frontend"
         ],
         "dependsOrder": "sequence",
         "isBackground": true,
@@ -80,38 +47,34 @@
         }
       },
       {
-        "label": "Frontend: install dependencies",
+        "label": "Seed backend data",
         "type": "shell",
-        "command": "npm install",
+        "command": "uv sync; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; uv run python -m app.db.seed; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; uv run python -m app.vector.seed_documents",
         "options": {
-          "cwd": "${workspaceFolder}/frontend"
+          "cwd": "${workspaceFolder}/backend"
         },
-        "problemMatcher": []
+        "problemMatcher": [],
+        "detail": "One-time step: generates backend/data (SQLite sales DB + Chroma vector store). Not checked into git — must be run before the first 'Run backend' build. Requires Python 3.11+ and uv, plus DATABRICKS_HOST/DATABRICKS_TOKEN in backend/.env."
       },
       {
         "label": "Run backend",
-        "dependsOn": [
-          "Backend: run container"
-        ],
-        "dependsOrder": "sequence",
-        "problemMatcher": []
-      },
-      {
-        "label": "Run frontend",
-        "dependsOn": [
-          "Frontend: dev server"
-        ],
-        "dependsOrder": "sequence",
-        "problemMatcher": []
-      },
-      {
-        "label": "Run full stack",
-        "dependsOn": [
-          "Backend: run container",
-          "Frontend: dev server"
-        ],
-        "dependsOrder": "parallel",
-        "problemMatcher": []
+        "type": "shell",
+        "command": "docker compose up -d mongodb; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker build -f backend/Dockerfile -t ai-workbench-backend .; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker rm -f ai_workbench_backend 2>$null; docker run --name ai_workbench_backend --network ai-workbench-demo_default --env-file backend/.env -e MONGODB_URL=mongodb://mongodb:27017 -p 8000:8000 ai-workbench-backend",
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "isBackground": true,
+        "problemMatcher": {
+          "owner": "backend",
+          "pattern": {
+            "regexp": ".*"
+          },
+          "background": {
+            "activeOnStart": true,
+            "beginsPattern": ".*",
+            "endsPattern": ".*Uvicorn running on.*"
+          }
+        }
       },
       {
         "label": "Stop backend and MongoDB",

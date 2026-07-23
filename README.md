@@ -16,77 +16,118 @@ The LLM orchestrates tool calls across MCP servers in a streaming agentic loop.
 
 ---
 
-## Prerequisites
+## Prerequisites (Windows)
 
-- **Python 3.11+** with [uv](https://docs.astral.sh/uv/getting-started/installation/) — Install with: `pip install uv`
-- **Node.js 18+** and npm
-- **Docker & Docker Compose** (for MongoDB; optional if using existing MongoDB)
-- **Databricks workspace** with Foundation Model API access
-- **Tavily API key** — Get one at https://tavily.com
+Install the following before you start. All commands below assume **PowerShell**.
+
+1. **[Git for Windows](https://git-scm.com/download/win)** — used to clone the repository.
+2. **[Visual Studio Code](https://code.visualstudio.com/)** — the workspace file in this repo (`ai-workbench.code-workspace`) provides pre-configured build/run tasks used throughout this guide.
+3. **[Docker Desktop](https://www.docker.com/products/docker-desktop/)** — required to run the backend + MongoDB. During installation, make sure the **WSL 2 backend** is enabled (the installer will prompt you). After installing, **start Docker Desktop and wait until it says "Docker Desktop is running"** before using any Docker commands.
+4. **[Node.js 18+ (LTS)](https://nodejs.org/)** — includes `npm`, used to run the frontend. Verify with:
+   ```powershell
+   node -v
+   npm -v
+   ```
+5. **Databricks workspace** with Foundation Model API access (for `DATABRICKS_HOST` / `DATABRICKS_TOKEN`).
+6. **Tavily API key** — create a free account at https://tavily.com to get `TAVILY_API_KEY`.
+7. **[Python 3.11+](https://www.python.org/downloads/)** with **[uv](https://docs.astral.sh/uv/getting-started/installation/)** — required for the **one-time** data seeding step below (`pip install uv`). The backend itself runs inside Docker; uv/Python are only used to generate `backend/data` before the first build.
 
 ---
 
-## Quick Start (5 minutes)
+## Quick Start (Windows)
 
-### 1. Clone & navigate
-```bash
+### 1. Clone the repository
+```powershell
 git clone <repo-url>
-cd demo
+cd ai-workbench-demo
 ```
 
-### 2. Set up environment variables
-```bash
-cp .env.example backend/.env
+### 2. Open the workspace in VS Code
+```powershell
+code ai-workbench.code-workspace
 ```
+Opening the `.code-workspace` file (rather than just the folder) enables the pre-configured tasks used in steps 4–6 below, plus sensible file-explorer excludes for `.venv`/`data`.
 
-Edit `backend/.env` with your credentials:
+### 3. Set up environment variables
+```powershell
+Copy-Item .env.example backend\.env
+```
+Edit `backend\.env` and fill in your credentials:
 ```
 DATABRICKS_HOST=https://adb-123456.azuredatabricks.net
 DATABRICKS_TOKEN=dapi1234567890abcdef
 TAVILY_API_KEY=tvly-1234567890abcdef
-MONGODB_URI=mongodb://localhost:27017/sales_db
 ```
 
-### 3. Start MongoDB (optional)
+### 4. Seed the backend data (one-time only)
+`backend/data` (the SQLite sales DB + Chroma vector store) is **not checked into git** and must exist before the backend image is built. In VS Code run the task:
 
-If you don't have MongoDB running, start it with Docker:
-```bash
-docker-compose up -d
-```
+`Terminal` → `Run Task...` → **Seed backend data**
 
-**Already have MongoDB?** Just update `MONGODB_URI` in `backend/.env` to point to your instance.
+This runs `uv sync` followed by the two seed scripts, using the `DATABRICKS_HOST`/`DATABRICKS_TOKEN` from `backend/.env` to generate embeddings for the vector store. It only needs to be run **once** — re-run it later only if you want to regenerate the demo data (see [Data Seeding](#data-seeding)).
 
-### 4. Set up backend
-```bash
+Equivalently, from a terminal:
+```powershell
 cd backend
 uv sync
-```
-
-### 5. Seed the databases
-```bash
-# Seed SQL database with 5 years of CPG sales data
 uv run python -m app.db.seed
-
-# Seed vector store with ~50 company documents
 uv run python -m app.vector.seed_documents
 ```
 
-### 6. Start both services
-In one terminal (backend):
-```bash
-cd backend
-uv run uvicorn app.main:app --reload --port 8000
+### 5. Start the backend (Docker)
+Make sure **Docker Desktop is running**, then in VS Code run the task:
+
+`Terminal` → `Run Task...` → **Run backend**
+
+This task will:
+1. Start MongoDB via `docker compose up -d mongodb`
+2. Build the backend image from `backend/Dockerfile`
+3. Run the backend container, exposing the API on **http://localhost:8000**
+
+Equivalently, from a terminal in the repo root:
+```powershell
+docker compose up -d mongodb
+docker build -f backend/Dockerfile -t ai-workbench-backend .
+docker run --name ai_workbench_backend --network ai-workbench-demo_default `
+  --env-file backend/.env -e MONGODB_URL=mongodb://mongodb:27017 `
+  -p 8000:8000 ai-workbench-backend
 ```
 
-In another terminal (frontend):
-```bash
+### 6. Start the frontend (npm)
+In VS Code run the task:
+
+`Terminal` → `Run Task...` → **Run frontend**
+
+This installs frontend dependencies (`npm install`) and then runs `npm run dev -- --open=false`, serving the app on **http://localhost:5173**.
+
+Equivalently, from a terminal:
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
 ### 7. Access the app
-Open http://localhost:5173 in your browser
+Open **http://localhost:5173** in your browser.
+
+### 8. Stop everything
+When you're done, run the **Stop backend and MongoDB** task (or `docker rm -f ai_workbench_backend; docker compose down` from the repo root). Stop the frontend by pressing `Ctrl+C` in its terminal, or by ending the "Run frontend" task from the Terminal panel.
+
+---
+
+## VS Code Workspace & Tasks
+
+This repo includes [ai-workbench.code-workspace](ai-workbench.code-workspace), which defines five tasks (visible via `Terminal` → `Run Task...`):
+
+| Task | Purpose |
+|------|---------|
+| **Build frontend** | Runs `npm install` in `frontend/` |
+| **Run frontend** | Depends on **Build frontend**, then runs `npm run dev -- --open=false` (background task) on port 5173 |
+| **Seed backend data** | **One-time setup step.** Runs `uv sync` plus the SQL and vector store seed scripts to generate `backend/data` (not in git). Must be run before the first **Run backend** build |
+| **Run backend** | Starts MongoDB via Docker Compose, builds the backend Docker image (baking in `backend/data`), and runs it on port 8000 (background task) |
+| **Stop backend and MongoDB** | Removes the backend container and stops the `docker compose` services |
+
+Background tasks keep running in a dedicated terminal panel; use the trash/stop icon in the Terminal panel (or the **Stop backend and MongoDB** task) to tear them down.
 
 ---
 
@@ -150,11 +191,16 @@ docker-compose.yml              # MongoDB container
 
 ## Data Seeding
 
-The project includes two seed scripts that generate realistic demo data:
+`backend/data/` (the SQLite sales DB + Chroma vector store) is **required for the app to work** but is **not checked into git** (it's excluded via `.gitignore`). The backend Docker image bakes in whatever exists in `backend/data/` at build time (`COPY backend/data ./data` in `backend/Dockerfile`), so this data must be generated locally **once**, before the first `Run backend` build.
+
+The **Seed backend data** VS Code task (see above) does this for you. It requires Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/) installed locally (`pip install uv`), plus valid `DATABRICKS_HOST`/`DATABRICKS_TOKEN` in `backend/.env` (used to generate embeddings for the vector store).
+
+You only need to re-run seeding if you want to regenerate/reset the demo data — in that case, rebuild the backend image afterwards (re-run the **Run backend** task) so the container picks up the refreshed data.
 
 ### SQL Database Seeding
-```bash
+```powershell
 cd backend
+uv sync
 uv run python -m app.db.seed          # Seed with default data
 uv run python -m app.db.seed --reset  # Drop and re-seed
 ```
@@ -169,7 +215,7 @@ uv run python -m app.db.seed --reset  # Drop and re-seed
   - Retailer-specific preferences
 
 ### Vector Store Seeding
-```bash
+```powershell
 cd backend
 uv run python -m app.vector.seed_documents          # Seed with default documents
 uv run python -m app.vector.seed_documents --reset  # Wipe and re-seed
@@ -189,8 +235,8 @@ uv run python -m app.vector.seed_documents --reset  # Wipe and re-seed
 
 Create `backend/.env` from the example:
 
-```bash
-cp .env.example backend/.env
+```powershell
+Copy-Item .env.example backend\.env
 ```
 
 ### Required Variables
@@ -205,16 +251,19 @@ These must be set for the app to function:
 
 ### Optional Variables
 
-| Variable | Description | Default | Notes |
-|----------|-------------|---------|----------|
-| `MONGODB_URI` | MongoDB connection string | `mongodb://localhost:27017/sales_db` | Only needed if using external MongoDB. Leave as default if using `docker-compose up` |
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `CHAT_MODEL` | Databricks Foundation Model serving endpoint for chat | `databricks-meta-llama-3-3-70b-instruct` |
+| `EMBEDDING_MODEL` | Databricks embedding model | `databricks-gte-large-en` |
+| `MONGODB_URL` | MongoDB connection string | `mongodb://localhost:27017` |
+
+> `MONGODB_URL` does **not** need to be set in `backend/.env` for the standard setup — the **Run backend** task already passes `-e MONGODB_URL=mongodb://mongodb:27017` to the container so it can reach the `mongodb` service over the Docker Compose network. Only override it if you're pointing at an external MongoDB instance.
 
 **Example `.env` file:**
 ```
 DATABRICKS_HOST=https://adb-123456.azuredatabricks.net
 DATABRICKS_TOKEN=dapi1234567890abcdef
 TAVILY_API_KEY=tvly-1234567890abcdef
-MONGODB_URI=mongodb://localhost:27017/sales_db
 ```
 
 ---
@@ -253,32 +302,15 @@ MONGODB_URI=mongodb://localhost:27017/sales_db
 {
   "_id": "ObjectId",
   "name": "Ridge & Crisp Original 150g",
-  "category": "Snacks" (Optional)
-
-To run MongoDB in a container instead of installing locally:
-
-```bash
-docker-compose up -d
+  "category": "Snacks",
+  "unit_price": 0.48,
+  "created_at": "2020-01-15"
+}
 ```
 
-This starts MongoDB on port 27017. The backend and frontend run locally via `npm` and `uv`.
+`docker-compose.yml` in the repo root defines only the `mongodb` service (used by the **Run backend** task). The backend and frontend themselves run as described in [Quick Start](#quick-start-windows) — backend via Docker, frontend via `npm run dev`.
 
-**If you have your own MongoDB instance**, skip this step and update `MONGODB_URI` in `backend/.env` to point to it instead.
-
----
-
-## Running with Docker
-
-To run the entire stack in containers:
-
-```bash
-docker-compose up
-```
-
-This starts:
-- MongoDB on port 27017
-- Backend (FastAPI) on port 8000
-- Frontend (Vite) on port 5173
+> The root [Dockerfile](Dockerfile) builds a combined production image (frontend + backend behind nginx/supervisord) for cloud deployment. It is **not** part of the local Windows dev workflow above — use `backend/Dockerfile` (via the **Run backend** task) for local development instead.
 
 ---
 

@@ -11,6 +11,6 @@ from app.config import get_settings
 def get_databricks_client() -> AsyncOpenAI:
     settings = get_settings()
     return AsyncOpenAI(
-        base_url=f"{settings.databricks_host}/serving-endpoints",
+        base_url=settings.chat_base_url,
         api_key=settings.databricks_token,
     )
